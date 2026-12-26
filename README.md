@@ -57,15 +57,13 @@ The ClickHouse fact table represents order-item level analytical data.
 
 ## Benchmark results
 
-### Concurrent HTAP benchmark
+In a three-round GitHub Actions comparison, the median P95 for 1,000 order lookups alongside 20 reports fell from **310.1 ms to 219.6 ms** with prepared statements and bounded workers. The prepared burst finished the entire mixed batch fastest at **299.6 ms**. These timings cover direct database reads on one runner.
 
-The following measurements were obtained by running:
+See the [performance comparison](docs/performance.md) for the matched workload, query plans, time spent waiting for connections and P95 results. The [performance workflow](https://github.com/SHEKHAR-IN-7898/htap-ecommerce-system/actions/workflows/htap-benchmark.yml) runs PostgreSQL and ClickHouse on a disposable runner.
 
-```powershell
-npm --prefix benchmark run concurrent
-```
+### Historical concurrent HTAP benchmark
 
-with PostgreSQL OLTP and ClickHouse OLAP workloads running concurrently.
+The table below preserves the earlier local Docker run, which submitted all orders and reports at once. The current runner reports queueing separately. Compare modes within a single new run to evaluate changes.
 
 | Metric | OLTP / PostgreSQL | OLAP / ClickHouse |
 |---|---:|---:|
@@ -94,7 +92,7 @@ A separate point-query benchmark previously measured:
 | P99 | 3.856 ms |
 | Throughput | 566.49 queries/sec |
 
-The isolated and concurrent results should be kept separate: the concurrent benchmark demonstrates the observed performance impact when analytical workloads execute at the same time.
+These historical runs use different request patterns. Their latency ratio alone cannot identify the cost of concurrent analytics.
 
 ### Isolated OLAP benchmark
 
@@ -109,7 +107,7 @@ Previously measured analytical query latencies:
 | Customer revenue | 32.348 ms |
 | OLAP average | 50.990 ms |
 
-These isolated measurements are separate from the current concurrent benchmark.
+These isolated measurements are separate from the original concurrent benchmark.
 
 ## Synchronization validation
 
@@ -175,9 +173,11 @@ htap-ecommerce-system/
 
 ## Running locally
 
+Use Node.js 24 for the benchmark and API. For a fresh benchmark, use empty, disposable database volumes. Existing Docker volumes retain their previous data and skip initialization. Earlier seeds could assign every item to a single product. Check the product count before comparing results.
+
 ### 1. Start databases
 
-Use a disposable local database. The scale seed resets the orders and order items tables. The sync command replaces the ClickHouse fact table. Keep credentials in an untracked root `.env` file.
+The scale seed resets the orders and order items tables. The sync command replaces the ClickHouse fact table. Keep credentials in an untracked root `.env` file.
 
 Copy the example only if you don't already have a local configuration.
 
@@ -200,7 +200,8 @@ docker compose ps
 ### 2. Start the backend
 
 ```powershell
-npm --prefix backend install
+npm --prefix backend ci
+npm --prefix backend test
 npm --prefix backend run dev
 ```
 
@@ -229,12 +230,12 @@ npm --prefix cdc run sync
 Install the benchmark package separately. The unit tests and build run without a database.
 
 ```powershell
-npm --prefix benchmark install
+npm --prefix benchmark ci
 npm --prefix benchmark test
 npm --prefix benchmark run build
 ```
 
-Before timing queries, confirm the snapshot has finished and the seeded order IDs span 1 through 500,000. The concurrent runner samples that fixed range. A smaller dataset can yield misleadingly fast lookups for missing rows.
+Wait for synchronization to finish. The mixed runner checks the actual order ID range and rejects empty or sparse ranges. Use a stable snapshot with no concurrent writes. For the reference workload, verify 500,000 orders, 1,000,000 facts and 100 distinct products in the order items.
 
 Isolated benchmark:
 
@@ -242,11 +243,15 @@ Isolated benchmark:
 npm --prefix benchmark run benchmark
 ```
 
-Concurrent HTAP benchmark:
+Run the bounded workload once, or compare all three modes in rotating order.
 
 ```powershell
 npm --prefix benchmark run concurrent
+$env:BENCH_REPEATS = "3"
+npm --prefix benchmark run compare
 ```
+
+The runner prints one JSON line for the configuration and query plan, then one per scenario. [Interpret the metrics and change concurrency](docs/performance.md#running-the-comparison).
 
 ## Engineering notes
 
@@ -265,7 +270,7 @@ The measured data shows that isolated and concurrent workloads behave differentl
 ## Limitations
 
 - The current synchronization mechanism is snapshot-based rather than production-grade streaming CDC.
-- The benchmark represents a local Docker environment, not a production cluster.
+- The recorded environments are local Docker and a disposable CI runner. Neither establishes production capacity.
 - Concurrent OLTP latency increases substantially compared with isolated point-query measurements.
 - No claim of guaranteed sub-second latency is made for the concurrent workload.
 - Benchmark results can vary with CPU, memory, Docker configuration, disk performance and background system load.
@@ -278,7 +283,7 @@ The measured data shows that isolated and concurrent workloads behave differentl
 - Dedicated benchmark environments and repeated statistical runs.
 - Connection-pool and query-plan tuning.
 - Read replicas or additional OLAP capacity for higher concurrency.
-- Automated benchmark result collection and visualization.
+- Visualize historical JSONL artifacts and track regressions across comparable runners.
 
 ## Academic evidence
 
