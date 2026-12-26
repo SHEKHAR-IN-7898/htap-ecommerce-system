@@ -1,3 +1,4 @@
+import { percentile } from "./metrics.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
@@ -12,9 +13,10 @@ dotenv.config({
   path: path.resolve(__dirname, "../../.env"),
 });
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ??
-  "postgresql://htap:htap123@localhost:5433/htap";
+const DATABASE_URL = process.env.DATABASE_URL;
+if (!DATABASE_URL) {
+  throw new Error("DATABASE_URL is missing. Configure it in the project-root .env file.");
+}
 
 const CLICKHOUSE_URL =
   process.env.CLICKHOUSE_URL ?? "http://localhost:8123";
@@ -33,18 +35,6 @@ type Sample = {
   p99: number;
   throughput: number;
 };
-
-function percentile(values: number[], p: number): number {
-  const sorted = [...values].sort((a, b) => a - b);
-
-  if (sorted.length === 0) {
-    return 0;
-  }
-
-  const index = Math.ceil((p / 100) * sorted.length) - 1;
-
-  return sorted[Math.max(0, Math.min(index, sorted.length - 1))];
-}
 
 function summarize(values: number[], totalMs: number): Sample {
   const average =
@@ -72,6 +62,11 @@ async function clickhouseQuery<T>(
 
   const response = await fetch(url, {
     method: "POST",
+    headers: {
+      "X-ClickHouse-User": process.env.CLICKHOUSE_USER ?? "default",
+      "X-ClickHouse-Key": process.env.CLICKHOUSE_PASSWORD ?? "",
+    },
+    redirect: "error",
   });
 
   if (!response.ok) {

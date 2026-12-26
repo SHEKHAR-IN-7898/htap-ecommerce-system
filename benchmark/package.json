@@ -4,7 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "benchmark": "tsx src/benchmark.ts",
+    "benchmark": "node --import tsx src/benchmark.ts",
+    "concurrent": "node --import tsx src/concurrent.ts",
+    "test": "node --import tsx --test tests/metrics.test.ts",
     "build": "tsc"
   },
   "dependencies": {

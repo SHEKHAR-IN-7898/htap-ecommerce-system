@@ -1,3 +1,4 @@
+import { average, percentile } from "./metrics.js";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
@@ -70,26 +71,6 @@ const OLAP_REQUESTS = 20;
 // ============================================================
 // Helpers
 // ============================================================
-
-function percentile(values: number[], p: number): number {
-  if (values.length === 0) {
-    return 0;
-  }
-
-  const sorted = [...values].sort((a, b) => a - b);
-
-  const index = Math.ceil((p / 100) * sorted.length) - 1;
-
-  return sorted[Math.max(0, index)];
-}
-
-function average(values: number[]): number {
-  if (values.length === 0) {
-    return 0;
-  }
-
-  return values.reduce((sum, value) => sum + value, 0) / values.length;
-}
 
 function formatMs(value: number): string {
   return `${value.toFixed(3)} ms`;

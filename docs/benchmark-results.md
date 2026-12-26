@@ -13,6 +13,12 @@ The benchmark evaluates:
 
 All latency values in this document are measured results from the local project environment. They are not production guarantees.
 
+### Reproducing the run
+
+Follow [the local setup](../README.md#running-locally) first. Record CPU, memory, database versions, container limits and the commit for each new run. Retain the raw output from each run alongside its configuration. These historical results do not include all of that metadata.
+
+The concurrent runner starts 1,000 point lookups and 20 reports in one burst after warm-up. Timings include client queueing. OLTP throughput divides 1,000 by the time to finish **both** workloads. With only 20 analytical samples, nearest-rank P99 is the maximum observed time. Query selection is random, so individual runs can differ.
+
 ## 2. Test dataset
 
 | Dataset | Value |

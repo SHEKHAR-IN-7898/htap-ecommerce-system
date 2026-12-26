@@ -177,6 +177,16 @@ htap-ecommerce-system/
 
 ### 1. Start databases
 
+Use a disposable local database. The scale seed resets the orders and order items tables. The sync command replaces the ClickHouse fact table. Keep credentials in an untracked root `.env` file.
+
+Copy the example only if you don't already have a local configuration.
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Set `DATABASE_URL` to match the PostgreSQL user, password, database and published port. Set `CLICKHOUSE_URL` to the HTTP endpoint (default `http://localhost:8123`) and check `CLICKHOUSE_DB`, `CLICKHOUSE_USER` and `CLICKHOUSE_PASSWORD`.
+
 ```powershell
 docker compose up -d
 ```
@@ -215,6 +225,16 @@ npm --prefix cdc run sync
 ```
 
 ### 5. Run benchmarks
+
+Install the benchmark package separately. The unit tests and build run without a database.
+
+```powershell
+npm --prefix benchmark install
+npm --prefix benchmark test
+npm --prefix benchmark run build
+```
+
+Before timing queries, confirm the snapshot has finished and the seeded order IDs span 1 through 500,000. The concurrent runner samples that fixed range. A smaller dataset can yield misleadingly fast lookups for missing rows.
 
 Isolated benchmark:
 
@@ -262,8 +282,6 @@ The measured data shows that isolated and concurrent workloads behave differentl
 
 ## Academic evidence
 
-Detailed benchmark measurements are documented in:
-
-`docs/benchmark-results.md`
+See the [recorded benchmark measurements](docs/benchmark-results.md) for the original local run.
 
 The report should use the exact measured values from that document and distinguish isolated benchmarks from concurrent HTAP benchmarks.
