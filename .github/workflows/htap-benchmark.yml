@@ -1,0 +1,100 @@
+name: HTAP performance check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/htap-benchmark.yml
+      - benchmark/**
+      - backend/**
+      - database/**
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: htap
+          POSTGRES_PASSWORD: local_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d htap"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.12
+        env:
+          CLICKHOUSE_USER: runner
+          CLICKHOUSE_PASSWORD: local_test
+        ports: ["8123:8123"]
+    env:
+      DATABASE_URL: postgresql://postgres:local_test@127.0.0.1:5432/htap
+      CLICKHOUSE_URL: http://127.0.0.1:8123
+      CLICKHOUSE_USER: runner
+      CLICKHOUSE_PASSWORD: local_test
+      BENCH_REPEATS: 3
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Test and compile
+        run: |
+          for pkg in backend benchmark; do
+            npm --prefix "$pkg" ci
+            npm --prefix "$pkg" test
+            npm --prefix "$pkg" run build
+          done
+      - name: Build one disposable snapshot for all scenarios
+        shell: bash
+        run: |
+          set -euo pipefail
+          ch() {
+            curl -fsS --user "$CLICKHOUSE_USER:$CLICKHOUSE_PASSWORD" "$@"
+          }
+          ch --retry 10 --retry-connrefused --retry-delay 2 "$CLICKHOUSE_URL/ping"
+          for file in database/postgres/*.sql; do
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          # Each ClickHouse HTTP request accepts one statement.
+          for file in database/clickhouse/*.sql; do
+            while IFS= read -r -d ';' statement; do
+              ch --data-binary "$statement" "$CLICKHOUSE_URL/"
+            done < "$file"
+          done
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "
+            COPY (SELECT order_id, user_id, product_id, quantity, unit_price,
+              total_amount, status, category,
+              to_char(order_created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
+              FROM order_analytics_source) TO STDOUT WITH CSV" |
+            ch --data-binary @- "$CLICKHOUSE_URL/?query=INSERT%20INTO%20htap_analytics.fact_orders%20FORMAT%20CSV"
+          pg_totals=$(psql "$DATABASE_URL" -XAt -F $'\t' -c "SELECT count(*), count(distinct product_id), round(sum(total_amount)*100)::bigint FROM order_analytics_source")
+          ch_totals=$(ch --data-binary 'SELECT count(), uniqExact(product_id), toInt64(sum(total_amount)*100) FROM htap_analytics.fact_orders' "$CLICKHOUSE_URL/")
+          echo "PostgreSQL: $pg_totals"
+          echo "ClickHouse: $ch_totals"
+          test "$pg_totals" = "$ch_totals"
+          psql "$DATABASE_URL" -XAt -c 'SELECT version()'
+          ch --data-binary 'SELECT version()' "$CLICKHOUSE_URL/"
+          node -v
+          nproc
+          free -h
+      - name: Measure PostgreSQL with and without concurrent analytics
+        shell: bash
+        run: |
+          set -euo pipefail
+          OLAP_REQUESTS=0 node benchmark/dist/concurrent.js --compare | tee orders-only.jsonl
+          node benchmark/dist/concurrent.js --compare | tee mixed.jsonl
+      - uses: actions/upload-artifact@v4
+        with:
+          name: htap-results
+          path: |
+            orders-only.jsonl
+            mixed.jsonl

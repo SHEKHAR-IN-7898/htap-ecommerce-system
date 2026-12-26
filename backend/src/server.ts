@@ -1,3 +1,4 @@
+import { createAnalyticsClient } from "./analytics.js";
 import express from "express";
 import cors from "cors";
 import { query } from "./db.js";
@@ -15,46 +16,11 @@ const clickhouseDb =
 app.use(cors());
 app.use(express.json());
 
-/**
- * Execute a ClickHouse query and return JSONEachRow results.
- *
- * ClickHouse normally returns TSV/plain text unless a FORMAT
- * clause is specified. We explicitly request JSONEachRow so the
- * backend can safely parse every row.
- */
-async function ch<T>(sql: string): Promise<T[]> {
-  const url = new URL(clickhouseUrl);
-
-  url.searchParams.set("database", clickhouseDb);
-  url.searchParams.set(
-    "query",
-    `${sql.trim()}\nFORMAT JSONEachRow`,
-  );
-
-  const response = await fetch(url, {
-    method: "POST",
-  });
-
-  if (!response.ok) {
-    const body = await response.text();
-
-    throw new Error(
-      `ClickHouse ${response.status}: ${body}`,
-    );
-  }
-
-  const text = await response.text();
-
-  if (!text.trim()) {
-    return [];
-  }
-
-  return text
-    .trim()
-    .split("\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line) as T);
-}
+const ch = createAnalyticsClient(
+  clickhouseUrl, clickhouseDb,
+  process.env.CLICKHOUSE_USER ?? "default",
+  process.env.CLICKHOUSE_PASSWORD ?? "",
+);
 
 /**
  * Health check
@@ -109,6 +75,7 @@ app.get("/api/products/:id", async (req, res) => {
       WHERE id = $1
       `,
       [id],
+      "product-by-id-v1",
     );
 
     if (!result.rows.length) {
@@ -262,6 +229,6 @@ app.listen(port, () => {
   );
 
   console.log(
-    `ClickHouse analytics: ${clickhouseUrl}/${clickhouseDb}`,
+    `ClickHouse database: ${clickhouseDb}`,
   );
 });

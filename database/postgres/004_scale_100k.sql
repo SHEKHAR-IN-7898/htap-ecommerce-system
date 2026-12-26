@@ -45,32 +45,27 @@ FROM generate_series(1, 500000);
 -- Product selection is independently randomized for every row.
 -- ============================================================
 
-INSERT INTO order_items (
-    order_id,
-    product_id,
-    quantity,
-    unit_price
+-- An uncorrelated LATERAL subquery can be evaluated just once for the
+-- entire join. Materialize one draw per item before looking up its price.
+WITH items AS MATERIALIZED (
+    SELECT o.id AS order_id,
+           1 + floor(random() * 100)::int AS product_id,
+           1 + floor(random() * 5)::int AS quantity
+    FROM orders o
+    CROSS JOIN generate_series(1, 2)
 )
-SELECT
-    o.id,
-    r.product_id,
-    1 + floor(random() * 5)::int,
-    p.price
+INSERT INTO order_items (order_id, product_id, quantity, unit_price)
+SELECT i.order_id, i.product_id, i.quantity, p.price
+FROM items i JOIN products p ON p.id = i.product_id;
 
-FROM orders o
+DO $$
+BEGIN
+    IF (SELECT COUNT(*) FROM order_items) <> 1000000
+       OR (SELECT COUNT(DISTINCT product_id) FROM order_items) <> 100 THEN
+        RAISE EXCEPTION 'Scale fixture needs 1,000,000 items spanning 100 products';
+    END IF;
+END $$;
 
-CROSS JOIN LATERAL (
-    SELECT
-        1 + floor(random() * 100)::int AS product_id
-) r
-
-JOIN products p
-    ON p.id = r.product_id
-
-CROSS JOIN generate_series(1, 2);
-
-
--- ============================================================
 -- 3. Recalculate order totals
 -- ============================================================
 

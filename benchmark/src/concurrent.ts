@@ -1,385 +1,105 @@
-import { average, percentile } from "./metrics.js";
-import path from "node:path";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import pg from "pg";
 import { createClient } from "@clickhouse/client";
+import { integer, orderIds, runBatch, summarize } from "./workload.js";
 
-const { Pool } = pg;
+dotenv.config({ path: fileURLToPath(new URL("../../.env", import.meta.url)), quiet: true });
+const env = process.env;
+if (!env.DATABASE_URL) throw new Error("DATABASE_URL is missing. Configure the root .env file.");
 
-// ============================================================
-// Load project-root .env
-//
-// benchmark/src/concurrent.ts
-//             ↑
-//             └── ../../.env
-// ============================================================
-
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-
-dotenv.config({
-  path: path.resolve(__dirname, "../../.env"),
+const config = {
+  orders: integer(env.OLTP_REQUESTS, 1000, 10000),
+  reports: integer(env.OLAP_REQUESTS, 20, 500, 0),
+  pool: integer(env.BENCH_PG_POOL, 10, 64),
+  readers: integer(env.OLTP_CONCURRENCY, 10, 256),
+  analysts: integer(env.OLAP_CONCURRENCY, 2, 32),
+  seed: integer(env.BENCH_SEED, 42, 4294967295, 0),
+  repeats: integer(env.BENCH_REPEATS, 1, 10),
+};
+const compare = process.argv.includes("--compare");
+const pool = new pg.Pool({
+  connectionString: env.DATABASE_URL, max: config.pool,
+  connectionTimeoutMillis: 30000, statement_timeout: 30000,
 });
+const ch = config.reports ? createClient({
+  url: env.CLICKHOUSE_URL ?? "http://localhost:8123",
+  username: env.CLICKHOUSE_USER ?? "default", password: env.CLICKHOUSE_PASSWORD ?? "",
+  database: env.CLICKHOUSE_DB ?? "htap_analytics",
+  max_open_connections: Math.max(10, config.analysts),
+  request_timeout: 30000,
+}) : null;
 
-// ============================================================
-// Configuration
-// ============================================================
+const point = "SELECT id, user_id, status, total_amount, created_at FROM orders WHERE id = $1 LIMIT 1";
+const revenue = "round(sum(total_amount), 2) AS revenue";
+const reports = [
+  `SELECT ${revenue} FROM fact_orders`,
+  `SELECT category, ${revenue} FROM fact_orders GROUP BY category ORDER BY revenue DESC`,
+  `SELECT toDate(order_created_at) AS day, ${revenue} FROM fact_orders GROUP BY day ORDER BY day`,
+  `SELECT product_id, sum(quantity) AS units, ${revenue} FROM fact_orders GROUP BY product_id ORDER BY revenue DESC LIMIT 10`,
+  `SELECT user_id, ${revenue} FROM fact_orders GROUP BY user_id ORDER BY revenue DESC LIMIT 20`,
+];
 
-const databaseUrl = process.env.DATABASE_URL;
-
-if (!databaseUrl) {
-  throw new Error(
-    "DATABASE_URL is missing. Configure it in the project-root .env file.",
-  );
-}
-
-const clickhouseUrl =
-  process.env.CLICKHOUSE_URL ?? "http://localhost:8123";
-
-const clickhouseDb =
-  process.env.CLICKHOUSE_DB ?? "htap_analytics";
-
-const clickhouseUser =
-  process.env.CLICKHOUSE_USER ?? "default";
-
-const clickhousePassword =
-  process.env.CLICKHOUSE_PASSWORD ?? "";
-
-// ============================================================
-// Clients
-// ============================================================
-
-const pool = new Pool({
-  connectionString: databaseUrl,
-});
-
-const clickhouse = createClient({
-  url: clickhouseUrl,
-  username: clickhouseUser,
-  password: clickhousePassword,
-  database: clickhouseDb,
-});
-
-// ============================================================
-// Benchmark configuration
-// ============================================================
-
-const OLTP_REQUESTS = 1000;
-const OLAP_REQUESTS = 20;
-
-// ============================================================
-// Helpers
-// ============================================================
-
-function formatMs(value: number): string {
-  return `${value.toFixed(3)} ms`;
-}
-
-// ============================================================
-// PostgreSQL OLTP point query
-// ============================================================
-
-async function runOltpQuery(): Promise<number> {
-  const orderId =
-    1 + Math.floor(Math.random() * 500000);
-
+async function lookup(id: number, prepared: boolean) {
   const start = performance.now();
-
-  await pool.query(
-    `
-      SELECT
-        o.id,
-        o.user_id,
-        o.status,
-        o.total_amount,
-        o.created_at
-      FROM orders o
-      WHERE o.id = $1
-      LIMIT 1;
-    `,
-    [orderId],
-  );
-
-  return performance.now() - start;
+  const client = await pool.connect();
+  const acquired = performance.now();
+  try {
+    const result = await client.query({
+      text: point, values: [id], name: prepared ? "order-by-id-v1" : undefined,
+    });
+    if (result.rowCount !== 1) throw new Error(`Order ${id} disappeared during the run`);
+    return { poolMs: acquired - start, queryMs: performance.now() - acquired };
+  } finally {
+    client.release();
+  }
 }
 
-// ============================================================
-// ClickHouse OLAP query
-// ============================================================
-
-async function runOlapQuery(): Promise<number> {
-  const queries = [
-    `
-      SELECT
-        round(sum(total_amount), 2) AS revenue
-      FROM ${clickhouseDb}.fact_orders
-    `,
-
-    `
-      SELECT
-        category,
-        round(sum(total_amount), 2) AS revenue
-      FROM ${clickhouseDb}.fact_orders
-      GROUP BY category
-      ORDER BY revenue DESC
-    `,
-
-    `
-      SELECT
-        toDate(order_created_at) AS day,
-        round(sum(total_amount), 2) AS revenue
-      FROM ${clickhouseDb}.fact_orders
-      GROUP BY day
-      ORDER BY day
-    `,
-
-    `
-      SELECT
-        product_id,
-        sum(quantity) AS units,
-        round(sum(total_amount), 2) AS revenue
-      FROM ${clickhouseDb}.fact_orders
-      GROUP BY product_id
-      ORDER BY revenue DESC
-      LIMIT 10
-    `,
-
-    `
-      SELECT
-        user_id,
-        round(sum(total_amount), 2) AS revenue
-      FROM ${clickhouseDb}.fact_orders
-      GROUP BY user_id
-      ORDER BY revenue DESC
-      LIMIT 20
-    `,
-  ];
-
-  const sql =
-    queries[Math.floor(Math.random() * queries.length)];
-
-  const start = performance.now();
-
-  const result = await clickhouse.query({
-    query: sql,
-    format: "JSONEachRow",
-  });
-
-  await result.json();
-
-  return performance.now() - start;
+async function report(i: number) {
+  if (!ch) throw new Error("ClickHouse is disabled");
+  const result = await ch.query({query: reports[i % reports.length], format: "JSONEachRow"});
+  if (!(await result.json()).length) throw new Error("Empty report");
 }
 
-// ============================================================
-// Concurrent benchmark
-// ============================================================
+async function main() {
+  const {rows: [range]} = await pool.query("SELECT min(id), max(id), count(*) FROM orders");
+  const ids = orderIds(Number(range.min), Number(range.max), Number(range.count),
+    config.orders, config.seed);
+  let facts = 0;
+  if (ch) {
+    const rows = await ch.query({query: "SELECT count() AS n FROM fact_orders", format: "JSONEachRow"});
+    facts = Number((await rows.json<{ n: string }>())[0]?.n);
+    if (!facts) throw new Error("Sync the ClickHouse snapshot before benchmarking");
+  }
+  const plan = await pool.query("EXPLAIN (ANALYZE, BUFFERS) " + point, [ids[0]]);
+  console.log(JSON.stringify({config, orders: Number(range.count), facts,
+    plan: plan.rows.map(row => row["QUERY PLAN"])}));
 
-async function runBenchmark(): Promise<void> {
-  console.log("");
-  console.log("============================================================");
-  console.log("CONCURRENT HTAP BENCHMARK");
-  console.log("============================================================");
+  const modes = compare ? ["burst", "prepared", "bounded"] : ["bounded"];
+  for (let round = 1; round <= config.repeats; round++) {
+    // Rotate the first scenario so a single mode does not always run coldest.
+    for (const mode of modes) {
+      const prepared = mode !== "burst";
+      const bounded = mode === "bounded";
+      await Promise.all(Array.from({length: config.pool}, (_, i) => lookup(ids[i % ids.length], prepared)));
+      for (let i = 0; i < Math.min(reports.length, config.reports); i++) await report(i);
 
-  // ----------------------------------------------------------
-  // Dataset information
-  // ----------------------------------------------------------
-
-  const orderCountResult = await pool.query<{
-    count: string;
-  }>(`
-    SELECT COUNT(*)::text AS count
-    FROM orders;
-  `);
-
-  const clickhouseCountResult = await clickhouse.query({
-    query: `
-      SELECT count() AS count
-      FROM ${clickhouseDb}.fact_orders
-    `,
-    format: "JSONEachRow",
-  });
-
-  const clickhouseCountRows =
-    await clickhouseCountResult.json<{
-      count: string | number;
-    }>();
-
-  const postgresOrders = Number(
-    orderCountResult.rows[0]?.count ?? 0,
-  );
-
-  const clickhouseRows = Number(
-    clickhouseCountRows[0]?.count ?? 0,
-  );
-
-  console.log(
-    `PostgreSQL orders    : ${postgresOrders}`,
-  );
-
-  console.log(
-    `ClickHouse fact rows : ${clickhouseRows}`,
-  );
-
-  console.log(
-    `OLTP requests        : ${OLTP_REQUESTS}`,
-  );
-
-  console.log(
-    `OLAP requests        : ${OLAP_REQUESTS}`,
-  );
-
-  // ----------------------------------------------------------
-  // Warm-up
-  // ----------------------------------------------------------
-
-  console.log("");
-  console.log("Warming up connections...");
-
-  await runOltpQuery();
-  await runOlapQuery();
-
-  // ----------------------------------------------------------
-  // Start concurrent workload
-  // ----------------------------------------------------------
-
-  console.log("");
-  console.log(
-    "Running PostgreSQL OLTP and ClickHouse OLAP concurrently...",
-  );
-
-  const startedAt = performance.now();
-
-  const oltpPromises = Array.from(
-    { length: OLTP_REQUESTS },
-    () => runOltpQuery(),
-  );
-
-  const olapPromises = Array.from(
-    { length: OLAP_REQUESTS },
-    () => runOlapQuery(),
-  );
-
-  const [oltpResults, olapResults] =
-    await Promise.all([
-      Promise.all(oltpPromises),
-      Promise.all(olapPromises),
-    ]);
-
-  const totalDuration =
-    performance.now() - startedAt;
-
-  // ----------------------------------------------------------
-  // OLTP metrics
-  // ----------------------------------------------------------
-
-  const oltpAverage = average(oltpResults);
-  const oltpP50 = percentile(oltpResults, 50);
-  const oltpP95 = percentile(oltpResults, 95);
-  const oltpP99 = percentile(oltpResults, 99);
-
-  const oltpQps =
-    OLTP_REQUESTS / (totalDuration / 1000);
-
-  // ----------------------------------------------------------
-  // OLAP metrics
-  // ----------------------------------------------------------
-
-  const olapAverage = average(olapResults);
-  const olapP50 = percentile(olapResults, 50);
-  const olapP95 = percentile(olapResults, 95);
-  const olapP99 = percentile(olapResults, 99);
-
-  // ----------------------------------------------------------
-  // Results
-  // ----------------------------------------------------------
-
-  console.log("");
-  console.log("============================================================");
-  console.log("OLTP RESULTS");
-  console.log("============================================================");
-
-  console.log(
-    `Average    : ${formatMs(oltpAverage)}`,
-  );
-
-  console.log(
-    `P50        : ${formatMs(oltpP50)}`,
-  );
-
-  console.log(
-    `P95        : ${formatMs(oltpP95)}`,
-  );
-
-  console.log(
-    `P99        : ${formatMs(oltpP99)}`,
-  );
-
-  console.log(
-    `Throughput : ${oltpQps.toFixed(2)} QPS`,
-  );
-
-  console.log("");
-  console.log("============================================================");
-  console.log("OLAP RESULTS");
-  console.log("============================================================");
-
-  console.log(
-    `Average    : ${formatMs(olapAverage)}`,
-  );
-
-  console.log(
-    `P50        : ${formatMs(olapP50)}`,
-  );
-
-  console.log(
-    `P95        : ${formatMs(olapP95)}`,
-  );
-
-  console.log(
-    `P99        : ${formatMs(olapP99)}`,
-  );
-
-  console.log("");
-  console.log("============================================================");
-  console.log("OVERALL");
-  console.log("============================================================");
-
-  console.log(
-    `Total concurrent duration : ${formatMs(totalDuration)}`,
-  );
-
-  console.log(
-    `Total completed requests  : ${
-      OLTP_REQUESTS + OLAP_REQUESTS
-    }`,
-  );
-
-  console.log("");
-  console.log("Benchmark completed successfully.");
-  console.log("============================================================");
-}
-
-// ============================================================
-// Run
-// ============================================================
-
-runBenchmark()
-  .catch((error) => {
-    console.error("");
-    console.error("============================================================");
-    console.error("CONCURRENT BENCHMARK FAILED");
-    console.error("============================================================");
-
-    if (error instanceof Error) {
-      console.error(error.message);
-    } else {
-      console.error(error);
+      const [orders, analytics] = await runBatch([
+        { count: ids.length, limit: bounded ? config.readers : ids.length, job: i => lookup(ids[i], prepared) },
+        { count: config.reports, limit: bounded ? config.analysts : config.reports, job: report },
+      ]);
+      const oltp = summarize(orders);
+      const olap = analytics.length ? summarize(analytics) : null;
+      const batchMs = Math.max(oltp.elapsedMs, olap?.elapsedMs ?? 0);
+      console.log(JSON.stringify({round, mode, batchMs, oltp, olap}, (_, value) =>
+        typeof value === "number" ? Number(value.toFixed(3)) : value));
     }
+    modes.push(modes.shift()!);
+  }
+}
 
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await pool.end();
-    await clickhouse.close();
-  });
+try {
+  await main();
+} finally {
+  await Promise.all([pool.end(), ch?.close()]);
+}
