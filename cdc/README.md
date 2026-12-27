@@ -9,8 +9,67 @@ npm --prefix cdc run sync
 ```
 
 Run the second command again after source changes. Use
-`npm --prefix cdc run sync -- --full` to force a rebuild. This worker runs once
-per invocation. No scheduler or WAL replication service is installed.
+`npm --prefix cdc run sync -- --full` to force a rebuild. The one-shot command exits
+after one run. Use the optional scheduler below for repeated runs.
+
+## Scheduled sync
+
+After verifying the database configuration and upgrade steps, run this in a
+dedicated terminal from the repository root.
+
+```powershell
+npm --prefix cdc run sync:watch
+```
+
+The first incremental cycle starts immediately. The next interval starts
+after the previous cycle and its notification finish. The scheduler skips
+a cycle when another worker holds the PostgreSQL advisory lock. A skip
+does not resolve an existing incident. Each attempt runs in a fresh
+process. Stopping the scheduler cancels pending waits. A termination signal
+to the scheduler alone lets the current attempt finish or reach its timeout.
+
+Set these optional values in the untracked root `.env` and restart the scheduler
+to apply changes. No configuration entry starts the scheduler by itself.
+
+| Setting | Default | Meaning |
+|---|---:|---|
+| `SYNC_INTERVAL_SECONDS` | 60 | Wait after each cycle, 1–86400 seconds |
+| `SYNC_MAX_RETRIES` | 3 | Additional attempts after the first failure, 0–8 |
+| `SYNC_RETRY_BASE_SECONDS` | 5 | First retry delay, 1–300 seconds. Doubles up to 300 seconds. |
+| `SYNC_TIMEOUT_SECONDS` | 900 | Per-attempt process timeout, 1–86400 seconds |
+| `SYNC_WEBHOOK_URL` | blank | Optional HTTPS endpoint for JSON events. HTTP is allowed on loopback for tests. |
+
+By default a failed attempt is retried after 5, 10 and 20 seconds. Known
+authentication and permission errors skip those retries. A timeout can
+interrupt cleanup, so check for private staging tables after repeated
+timeouts. Set the timeout above the longest expected full rebuild.
+
+### Failure and recovery notifications
+
+Logs include a `sync_failed` event after retries run out and a `sync_recovered`
+event after the next success. With a configured webhook, the scheduler also
+posts these state changes as JSON. The receiver should return HTTP 2xx within
+five seconds. Redirects are rejected. A sample failure payload follows.
+
+```json
+{
+  "service": "htap-sync",
+  "event": "sync_failed",
+  "timestamp": "2026-12-27T12:00:00.000Z",
+  "attempts": 4,
+  "result": "failed"
+}
+```
+
+No SQL, raw errors or credentials go in the payload. Delivery is best effort.
+If delivery fails, the next non-skipped cycle retries the current state only
+if it still differs from the last delivered state. Successful notifications
+are suppressed until the state changes. State is kept in memory and resets
+on restart. A stopped scheduler cannot send alerts. Keep Prometheus monitoring
+independent and use a process supervisor if unattended restarts are needed.
+
+Run `npm --prefix cdc test` for database-free scheduler tests. The integration
+test temporarily renames the source view on a disposable CI fixture only.
 
 ## Upgrade existing databases
 

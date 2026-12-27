@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import pg from "pg";
 import { createClient } from "@clickhouse/client";
-import { batches, initialize, planSync } from "./source.js";
+import { batches, initialize, planSync, SyncBusyError } from "./source.js";
 import { reuseRows, tableId, verify } from "./warehouse.js";
 
 dotenv.config({ path: fileURLToPath(new URL("../../.env", import.meta.url)) });
@@ -93,6 +93,13 @@ async function sync() {
 }
 
 sync().catch(error => {
+  if (error instanceof SyncBusyError) {
+    console.warn(error.message);
+    process.exitCode = 75;
+    return;
+  }
   console.error("Sync failed:", error instanceof Error ? error.message : error);
-  process.exitCode = 1;
+  // Do not rapidly retry known authentication and permission errors.
+  const permanent = ["28P01", "28000", "42501", "516", "497"];
+  process.exitCode = permanent.includes(String(error?.code)) ? 78 : 1;
 });

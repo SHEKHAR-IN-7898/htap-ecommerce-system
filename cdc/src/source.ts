@@ -1,11 +1,13 @@
 import { readFile } from "node:fs/promises";
 import type { Client } from "pg";
 
+export class SyncBusyError extends Error {}
+
 export async function initialize(source: Client) {
   const lock = await source.query(
     "SELECT pg_try_advisory_lock(hashtext('htap.fact_orders.sync')) AS acquired",
   );
-  if (!lock.rows[0].acquired) throw new Error("A sync is already running.");
+  if (!lock.rows[0].acquired) throw new SyncBusyError("A sync is already running.");
   for (const [table, file] of [
     ["htap_sync_state", "005_sync_state.sql"],
     ["htap_sync_changes", "006_incremental_sync.sql"],

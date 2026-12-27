@@ -44,7 +44,7 @@ The named volumes retain metrics and Grafana settings.
 Apply the [sync migrations](../cdc/README.md) before starting an upgraded API.
 The API needs SELECT on both `htap_sync_state` and `htap_sync_changes`.
 A missing queue makes the probe unavailable. Run `npm --prefix cdc run sync`
-to publish the baseline. The monitoring stack never schedules syncs.
+to publish the baseline. Start the [optional scheduler](../cdc/README.md#scheduled-sync) separately from monitoring.
 
 | Metric | Interpretation |
 |---|---|
@@ -81,8 +81,10 @@ Open [Prometheus alerts](http://localhost:9090/alerts). The
 missing or failed snapshot, a run over 15 minutes, lag over five minutes,
 snapshot age over one day, sustained pool pressure, and P95 above 500 ms with
 at least 20 successful calls in five minutes. Adjust thresholds and hold times
-to match the sync schedule and traffic. Rules are evaluated locally. External
-notifications require a separately configured Alertmanager.
+to match the sync schedule and traffic. External delivery of
+Prometheus rules requires Alertmanager. The scheduler also supports an
+independent JSON webhook for failed cycles and recovery. Prometheus may observe
+an individual failed attempt before the scheduler has exhausted retries.
 
 The [monitoring workflow](../.github/workflows/monitoring.yml) tests rule timing,
 loads a disposable fixture, forces a failed sync, verifies recovery and checks

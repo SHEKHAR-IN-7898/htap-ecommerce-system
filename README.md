@@ -30,7 +30,7 @@ The implementation uses PostgreSQL for transactional operations and ClickHouse f
 - **Orchestration:** Docker Compose
 - **Benchmarking:** TypeScript/Node.js workload runners
 
-> The [sync worker](cdc/README.md) runs on demand. Each run publishes one consistent snapshot and leaves concurrent changes queued for the next run.
+> The [sync worker](cdc/README.md) runs on demand or on a configurable schedule. Concurrent changes stay queued for the next cycle.
 
 ## Project objectives
 
@@ -263,6 +263,18 @@ runs send only affected orders unless a rebuild is needed. Use
 existing databases. The worker needs the PostgreSQL analytics view and an
 Atomic ClickHouse database.
 
+For [automatic synchronization](cdc/README.md#scheduled-sync), run the
+following in a separate terminal after database setup.
+
+```powershell
+npm --prefix cdc run sync:watch
+```
+
+The scheduler starts immediately and waits 60 seconds after each cycle.
+It retries failed attempts and logs failures and recoveries. Set
+`SYNC_WEBHOOK_URL` in the root `.env` for optional JSON notifications.
+Stop the scheduler before benchmarking against a fixed snapshot.
+
 ### 5. Run benchmarks
 
 Install the benchmark package separately. The unit tests and build run without a database.
@@ -317,7 +329,7 @@ The measured data shows that isolated and concurrent workloads behave differentl
 
 - PostgreSQL logical replication/WAL-based CDC.
 - Durable event transport for streaming synchronization.
-- Automate the sync cadence and measure change backlog under sustained writes.
+- Measure change backlog under sustained writes and tune the sync interval.
 - Dedicated benchmark environments and repeated statistical runs.
 - Connection-pool and query-plan tuning.
 - Read replicas or additional OLAP capacity for higher concurrency.

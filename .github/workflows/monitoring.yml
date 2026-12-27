@@ -60,6 +60,7 @@ jobs:
           npm --prefix backend test
           npm --prefix backend run build
           npm --prefix cdc ci
+          npm --prefix cdc test
           (cd cdc && node_modules/.bin/tsc --noEmit)
       - name: Load the small disposable fixture
         run: |
@@ -120,6 +121,11 @@ jobs:
             curl -fsSG http://127.0.0.1:9090/api/v1/query --data-urlencode "query=$expr" |
               jq -e '.status == "success"' > /dev/null
           done
+      - name: Test scheduler retries, alert delivery and recovery
+        working-directory: cdc
+        env:
+          HTAP_TEST_FIXTURE: disposable
+        run: node --import tsx --test tests/scheduler.integration.ts
       - name: Test atomic publication and concurrent edits
         working-directory: cdc
         env:
