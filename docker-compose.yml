@@ -13,10 +13,10 @@ services:
       - postgres_data:/var/lib/postgresql/data
       - ./database/postgres:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-htap} -d ${POSTGRES_DB:-htap}"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${POSTGRES_USER:-htap} -d ${POSTGRES_DB:-htap}"]
       interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 40
 
   clickhouse:
     image: clickhouse/clickhouse-server:24.12
@@ -32,6 +32,49 @@ services:
     volumes:
       - clickhouse_data:/var/lib/clickhouse
       - ./database/clickhouse:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'clickhouse-client --host 127.0.0.1 --user "$$CLICKHOUSE_USER" --password "$$CLICKHOUSE_PASSWORD" --database "$$CLICKHOUSE_DB" --query "SELECT order_id FROM fact_orders LIMIT 0"']
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  sync-worker:
+    profiles: [worker]
+    build:
+      context: .
+      dockerfile: cdc/Dockerfile
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 16m
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      clickhouse:
+        condition: service_healthy
+    networks: [default, worker-metrics]
+    environment:
+      PGHOST: postgres
+      PGPORT: "5432"
+      PGDATABASE: ${POSTGRES_DB:-htap}
+      PGUSER: ${POSTGRES_USER:-htap}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-change_me}
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_DB: ${CLICKHOUSE_DB:-htap_analytics}
+      CLICKHOUSE_USER: ${CLICKHOUSE_USER:-default}
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_PASSWORD:-}
+      SYNC_INTERVAL_SECONDS: ${SYNC_INTERVAL_SECONDS:-60}
+      SYNC_MAX_RETRIES: ${SYNC_MAX_RETRIES:-3}
+      SYNC_RETRY_BASE_SECONDS: ${SYNC_RETRY_BASE_SECONDS:-5}
+      SYNC_TIMEOUT_SECONDS: ${SYNC_TIMEOUT_SECONDS:-900}
+      SYNC_WEBHOOK_URL: ${SYNC_WEBHOOK_URL:-}
+
+networks:
+  worker-metrics:
+    name: ${WORKER_METRICS_NETWORK:-htap-worker-metrics}
+    internal: true
 
 volumes:
   postgres_data:

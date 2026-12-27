@@ -10,3 +10,10 @@ scrape_configs:
   - job_name: htap-api
     static_configs:
       - targets: ["host.docker.internal:4000"]
+
+  # Only the worker monitoring overlay installs this target.
+  - job_name: htap-worker
+    scrape_interval: 5s
+    scrape_timeout: 3s
+    file_sd_configs:
+      - files: ["/etc/prometheus/worker-targets/*.json"]

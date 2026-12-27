@@ -9,7 +9,7 @@ import { reuseRows, tableId, verify } from "./warehouse.js";
 dotenv.config({ path: fileURLToPath(new URL("../../.env", import.meta.url)) });
 
 async function sync() {
-  if (!process.env.DATABASE_URL) throw new Error("Set DATABASE_URL in the project .env");
+  if (!process.env.DATABASE_URL && !process.env.PGHOST) throw new Error("Set DATABASE_URL or PGHOST");
   const args = process.argv.slice(2);
   if (args.some(arg => arg !== "--full")) throw new Error("Usage: npm run sync -- [--full]");
   const source = new pg.Client({ connectionString: process.env.DATABASE_URL });

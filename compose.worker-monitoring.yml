@@ -1,0 +1,11 @@
+# Overlay for compose.monitoring.yml. Start the worker profile first.
+services:
+  prometheus:
+    networks: [default, worker-metrics]
+    volumes:
+      - ./monitoring/worker-targets.json:/etc/prometheus/worker-targets/worker.json:ro
+
+networks:
+  worker-metrics:
+    name: ${WORKER_METRICS_NETWORK:-htap-worker-metrics}
+    external: true

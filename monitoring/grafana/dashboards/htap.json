@@ -931,6 +931,281 @@
           "range": true
         }
       ]
+    },
+    {
+      "id": 13,
+      "title": "Worker scrape",
+      "description": "Reachability of the worker supervisor. Enable the worker monitoring overlay.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 28,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"htap-worker\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Worker scrape",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 14,
+      "title": "Heartbeat age",
+      "description": "The scheduler sends a heartbeat every five seconds. A frozen scheduler is restarted after 45 seconds.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 6,
+        "y": 28,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 10
+              },
+              {
+                "color": "red",
+                "value": 15
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - htap_worker_heartbeat_timestamp_seconds{job=\"htap-worker\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Heartbeat age",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "title": "Last successful check",
+      "description": "Time since a successful sync or no-op in this process. Blank until the first success.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 28,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "blue",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "time() - (htap_worker_last_success_timestamp_seconds{job=\"htap-worker\"} > 0)",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Last successful check",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "title": "Worker starts observed · 10m",
+      "description": "Changes in the start time visible to Prometheus. Rapid restarts between scrapes can be missed.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 18,
+        "y": 28,
+        "w": 6,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "color": "orange",
+                "value": 1
+              },
+              {
+                "color": "red",
+                "value": 3
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "No data"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "changes(htap_worker_start_time_seconds{job=\"htap-worker\"}[10m])",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Worker starts observed · 10m",
+          "instant": true,
+          "range": false
+        }
+      ]
     }
   ],
   "time": {

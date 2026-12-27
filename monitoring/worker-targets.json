@@ -1,0 +1,3 @@
+[
+  { "targets": ["sync-worker:9101"] }
+]

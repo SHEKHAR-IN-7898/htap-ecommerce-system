@@ -27,3 +27,39 @@ tests:
           - exp_labels: {job: htap-api, instance: test, severity: critical}
             exp_annotations:
               summary: "The last snapshot failed. Check sync logs and ClickHouse data before retrying."
+  - interval: 15s
+    input_series:
+      - series: 'up{job="htap-worker",instance="worker"}'
+        values: '1 1 1 1 0 0 1'
+      - series: 'htap_worker_heartbeat_timestamp_seconds{job="htap-worker",instance="worker"}'
+        values: '0 0 0 45 stale _ 90'
+      - series: 'htap_worker_start_time_seconds{job="htap-worker",instance="worker"}'
+        values: '0 0 0 45 60 75 75'
+    alert_rule_test:
+      - eval_time: 15s
+        alertname: HTAPWorkerDown
+        exp_alerts: []
+      - eval_time: 30s
+        alertname: HTAPWorkerDown
+        exp_alerts:
+          - exp_labels: {job: htap-worker, instance: worker, severity: critical}
+            exp_annotations:
+              summary: "Sync scheduler unreachable or heartbeat stale"
+      - eval_time: 45s
+        alertname: HTAPWorkerDown
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: HTAPWorkerDown
+        exp_alerts:
+          - exp_labels: {job: htap-worker, instance: worker, severity: critical}
+            exp_annotations:
+              summary: "Sync scheduler unreachable or heartbeat stale"
+      - eval_time: 90s
+        alertname: HTAPWorkerDown
+        exp_alerts: []
+      - eval_time: 75s
+        alertname: HTAPWorkerRestartLoop
+        exp_alerts:
+          - exp_labels: {job: htap-worker, instance: worker, severity: warning}
+            exp_annotations:
+              summary: "Sync worker restarted at least three times in ten minutes"

@@ -60,3 +60,20 @@ groups:
         labels: {severity: warning}
         annotations:
           summary: "P95 above 500 ms for {{ $labels.database }} {{ $labels.operation }}"
+  - name: sync-worker
+    interval: 5s
+    rules:
+      - alert: HTAPWorkerDown
+        expr: |
+          up{job="htap-worker"} == 0
+          or (up{job="htap-worker"} unless htap_worker_heartbeat_timestamp_seconds{job="htap-worker"})
+          or time() - htap_worker_heartbeat_timestamp_seconds{job="htap-worker"} >= 15
+        for: 15s
+        labels: {severity: critical}
+        annotations:
+          summary: "Sync scheduler unreachable or heartbeat stale"
+      - alert: HTAPWorkerRestartLoop
+        expr: changes(htap_worker_start_time_seconds{job="htap-worker"}[10m]) >= 3
+        labels: {severity: warning}
+        annotations:
+          summary: "Sync worker restarted at least three times in ten minutes"

@@ -4,9 +4,10 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
+    "build": "tsc",
     "sync": "tsx src/sync.ts",
     "sync:watch": "node --import tsx src/watch.ts",
-    "test": "node --import tsx --test tests/scheduler.test.ts"
+    "test": "node --import tsx --test tests/scheduler.test.ts tests/heartbeat.test.ts"
   },
   "dependencies": {
     "@clickhouse/client": "^1.23.1",

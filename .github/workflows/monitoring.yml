@@ -5,6 +5,8 @@ on:
     paths:
       - .github/workflows/monitoring.yml
       - compose.monitoring.yml
+      - compose.worker-monitoring.yml
+      - docker-compose.yml
       - monitoring/**
       - backend/**
       - cdc/**
@@ -135,3 +137,32 @@ jobs:
         run: docker compose logs --tail 60
       - if: always()
         run: docker compose down
+
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    env:
+      POSTGRES_PASSWORD: disposable_worker_pg
+      CLICKHOUSE_USER: runner
+      CLICKHOUSE_PASSWORD: disposable_worker_ch
+      GRAFANA_ADMIN_PASSWORD: disposable_worker_grafana
+      SYNC_INTERVAL_SECONDS: "3"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build the worker and start isolated databases
+        run: |
+          docker compose config -q
+          docker compose --profile worker up -d --build --wait --wait-timeout 300
+          docker compose -f compose.monitoring.yml -f compose.worker-monitoring.yml up -d prometheus
+      - name: Verify worker scrapes, crash recovery and frozen scheduler recovery
+        run: bash monitoring/test-worker.sh
+      - if: failure()
+        run: |
+          docker compose --profile worker logs --tail 50
+          docker compose -f compose.monitoring.yml -f compose.worker-monitoring.yml logs --tail 30
+      - if: always()
+        run: |
+          docker compose -f compose.monitoring.yml -f compose.worker-monitoring.yml down
+          docker compose --profile worker down --timeout 10

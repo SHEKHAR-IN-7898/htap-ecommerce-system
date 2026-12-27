@@ -1,0 +1,7 @@
+**
+!cdc/package.json
+!cdc/package-lock.json
+!cdc/tsconfig.json
+!cdc/src/**/*.ts
+!database/postgres/005_sync_state.sql
+!database/postgres/006_incremental_sync.sql
