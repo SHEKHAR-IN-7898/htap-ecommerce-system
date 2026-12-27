@@ -1,10 +1,9 @@
 import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import dotenv from "dotenv";
 import pg from "pg";
 import { createClient } from "@clickhouse/client";
-
-const { Pool } = pg;
 
 // ============================================================
 // Load project-root .env
@@ -49,7 +48,7 @@ const clickhousePassword =
 // PostgreSQL
 // ============================================================
 
-const pool = new Pool({
+const source = new pg.Client({
   connectionString: databaseUrl,
 });
 
@@ -86,6 +85,7 @@ type SourceRow = {
 
 async function sync(): Promise<void> {
   const startedAt = Date.now();
+  let tracking = false;
 
   console.log("============================================================");
   console.log("HTAP SNAPSHOT SYNCHRONIZATION");
@@ -93,13 +93,31 @@ async function sync(): Promise<void> {
   console.log("============================================================");
 
   try {
+    await source.connect();
+    // A session lock also prevents overlapping truncates. Closing releases it.
+    const lock = await source.query(
+      "SELECT pg_try_advisory_lock(hashtext('htap.fact_orders.sync')) AS acquired",
+    );
+    if (!lock.rows[0].acquired) throw new Error("A snapshot is already running.");
+
+    const table = await source.query("SELECT to_regclass('htap_sync_state') AS name");
+    if (!table.rows[0].name) {
+      const migration = new URL("../../database/postgres/005_sync_state.sql", import.meta.url);
+      await source.query(await readFile(migration, "utf8"));
+    }
+    await source.query(`
+      INSERT INTO htap_sync_state (state, started_at) VALUES ('running', NOW())
+      ON CONFLICT (singleton) DO UPDATE SET state = 'running', started_at = NOW()
+    `);
+    tracking = true;
+
     // ----------------------------------------------------------
     // 1. Read PostgreSQL source data
     // ----------------------------------------------------------
 
     console.log("\n[1/5] Reading PostgreSQL source data...");
 
-    const sourceResult = await pool.query<SourceRow>(`
+    const sourceResult = await source.query<SourceRow>(`
       SELECT
         oi.order_id,
         o.user_id,
@@ -178,12 +196,12 @@ async function sync(): Promise<void> {
 
     console.log("\n[4/5] Verifying synchronization...");
 
-    const pgCountResult = await pool.query<{ count: string }>(`
+    const pgCountResult = await source.query<{ count: string }>(`
       SELECT COUNT(*)::text AS count
       FROM order_items;
     `);
 
-    const pgRevenueResult = await pool.query<{ revenue: string }>(`
+    const pgRevenueResult = await source.query<{ revenue: string }>(`
       SELECT
         ROUND(
           SUM(quantity * unit_price)::numeric,
@@ -268,6 +286,11 @@ async function sync(): Promise<void> {
     // 5. Final result
     // ----------------------------------------------------------
 
+    // Changes during the copy still count as pending. Never advance on failure.
+    await source.query(`
+      UPDATE htap_sync_state SET state = 'verified', verified_snapshot_at = started_at
+    `);
+    tracking = false;
     const duration = Date.now() - startedAt;
 
     console.log("\n[5/5] Synchronization completed.");
@@ -287,6 +310,10 @@ async function sync(): Promise<void> {
     console.log("Status            : PASS");
     console.log("============================================================");
   } catch (error) {
+    if (tracking) {
+      await source.query("UPDATE htap_sync_state SET state = 'failed'")
+        .catch(() => console.error("Could not persist failure. Check for a stuck sync."));
+    }
     console.error("\n============================================================");
     console.error("SYNCHRONIZATION FAILED");
     console.error("============================================================");
@@ -299,7 +326,7 @@ async function sync(): Promise<void> {
 
     process.exitCode = 1;
   } finally {
-    await pool.end();
+    await source.end();
     await clickhouse.close();
   }
 }

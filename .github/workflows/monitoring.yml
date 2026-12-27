@@ -1,0 +1,126 @@
+name: HTAP monitoring
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/monitoring.yml
+      - compose.monitoring.yml
+      - monitoring/**
+      - backend/**
+      - cdc/**
+      - database/**
+
+permissions:
+  contents: read
+
+jobs:
+  integration:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local_test
+          POSTGRES_DB: htap
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres -d htap"
+          --health-interval 5s --health-timeout 5s --health-retries 15
+      clickhouse:
+        image: clickhouse/clickhouse-server:24.12
+        env:
+          CLICKHOUSE_USER: runner
+          CLICKHOUSE_PASSWORD: local_test
+        ports: ["8123:8123"]
+    env:
+      DATABASE_URL: postgresql://postgres:local_test@127.0.0.1:5432/htap
+      CLICKHOUSE_URL: http://127.0.0.1:8123
+      CLICKHOUSE_USER: runner
+      CLICKHOUSE_PASSWORD: local_test
+      COMPOSE_FILE: compose.monitoring.yml
+      GRAFANA_ADMIN_PASSWORD: disposable_ci_only
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Validate rules and provision the monitoring stack
+        run: |
+          docker compose config -q
+          docker compose up -d
+          docker compose exec -T prometheus promtool check config /etc/prometheus/prometheus.yml
+          docker compose run --rm --no-deps -v "$PWD/monitoring:/test:ro" -w /test \
+            --entrypoint /bin/promtool prometheus test rules alerts.test.yml
+      - name: Build and test the API and sync
+        run: |
+          npm --prefix backend ci
+          npm --prefix backend test
+          npm --prefix backend run build
+          npm --prefix cdc ci
+          (cd cdc && node_modules/.bin/tsc --noEmit)
+      - name: Load the small disposable fixture
+        run: |
+          for file in database/postgres/00[1235]*.sql; do
+            psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$file"
+          done
+          ch() { curl -fsS --user "$CLICKHOUSE_USER:$CLICKHOUSE_PASSWORD" "$@"; }
+          ch --retry 10 --retry-connrefused --retry-delay 2 "$CLICKHOUSE_URL/ping"
+          while IFS= read -r -d ';' statement; do
+            ch --data-binary "$statement" "$CLICKHOUSE_URL/"
+          done < database/clickhouse/001_schema.sql
+      - name: Verify lag, failed sync, recovery, scraping and dashboard queries
+        run: |
+          set -euo pipefail
+          node backend/dist/server.js &
+          api=$!
+          trap 'kill "$api" || true' EXIT
+          base=http://127.0.0.1:4000
+          metrics() { curl -fsS "$base/metrics" > /tmp/metrics; }
+          curl -fsS --retry 5 --retry-connrefused --retry-delay 1 "$base/health"
+          metrics
+          grep -x 'htap_sync_has_snapshot 0' /tmp/metrics
+          npm --prefix cdc run sync
+          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "
+            WITH added AS (INSERT INTO orders(user_id,total_amount) VALUES (1,1) RETURNING id)
+            INSERT INTO order_items(order_id,product_id,quantity,unit_price)
+            SELECT id,1,1,1 FROM added"
+          if CLICKHOUSE_PASSWORD=deliberately_wrong npm --prefix cdc run sync; then
+            echo 'Invalid ClickHouse credentials unexpectedly worked'
+            exit 1
+          fi
+          metrics
+          grep -x 'htap_sync_failed 1' /tmp/metrics
+          grep -x 'htap_sync_has_snapshot 1' /tmp/metrics
+          awk '$1=="htap_sync_lag_seconds" && $2+0>0 {pending=1} END {exit !pending}' /tmp/metrics
+          npm --prefix cdc run sync
+          curl -fsS "$base/api/products/1" > /dev/null
+          curl -fsS "$base/api/analytics/overview" > /dev/null
+          metrics
+          grep -x 'htap_sync_failed 0' /tmp/metrics
+          grep -x 'htap_sync_lag_seconds 0' /tmp/metrics
+          grep -x 'htap_pg_pool_max 10' /tmp/metrics
+          grep 'htap_query_duration_seconds_count.*operation="overview".*success.* 1$' /tmp/metrics
+          grep 'htap_query_duration_seconds_count.*operation="product".*success.* 1$' /tmp/metrics
+          docker compose exec -T prometheus promtool check metrics < /tmp/metrics
+          grafana() { curl -fsS -u "admin:$GRAFANA_ADMIN_PASSWORD" "http://127.0.0.1:3000/api/$1" "${@:2}"; }
+          for attempt in {1..30}; do
+            if grafana datasources/proxy/uid/htap-prometheus/api/v1/query -G \
+              --data-urlencode 'query=htap_sync_has_snapshot{job="htap-api"}' |
+              jq -e '.data.result[0].value[1] == "1"'; then break; fi
+            sleep 2
+          done
+          grafana dashboards/uid/htap-overview > /tmp/dashboard.json
+          jq -e '.dashboard.panels | length >= 10' /tmp/dashboard.json
+          grafana datasources/proxy/uid/htap-prometheus/api/v1/query -G \
+            --data-urlencode 'query=htap_sync_has_snapshot{job="htap-api"}' | jq -e '.data.result[0].value[1] == "1"'
+          jq -r '.dashboard.panels[].targets[].expr' /tmp/dashboard.json | while IFS= read -r expr; do
+            curl -fsSG http://127.0.0.1:9090/api/v1/query --data-urlencode "query=$expr" |
+              jq -e '.status == "success"' > /dev/null
+          done
+      - if: failure()
+        run: docker compose logs --tail 60
+      - if: always()
+        run: docker compose down

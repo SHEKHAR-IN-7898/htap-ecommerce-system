@@ -1,0 +1,29 @@
+rule_files:
+  - alerts.yml
+evaluation_interval: 15s
+tests:
+  - interval: 1m
+    input_series:
+      - series: 'htap_sync_lag_seconds{job="htap-api",instance="test"}'
+        values: '0 301 361 421 0'
+      - series: 'htap_sync_failed{job="htap-api",instance="test"}'
+        values: '0 0 1 0 0'
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: HTAPSyncLag
+        exp_alerts: []
+      - eval_time: 3m
+        alertname: HTAPSyncLag
+        exp_alerts:
+          - exp_labels: {job: htap-api, instance: test, severity: warning}
+            exp_annotations:
+              summary: "New orders have waited more than five minutes for a verified snapshot"
+      - eval_time: 4m
+        alertname: HTAPSyncLag
+        exp_alerts: []
+      - eval_time: 2m
+        alertname: HTAPSyncFailed
+        exp_alerts:
+          - exp_labels: {job: htap-api, instance: test, severity: critical}
+            exp_annotations:
+              summary: "The last snapshot failed. Check sync logs and ClickHouse data before retrying."

@@ -1,0 +1,940 @@
+{
+  "uid": "htap-overview",
+  "title": "HTAP · Snapshot and query health",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": false,
+  "timezone": "browser",
+  "refresh": "15s",
+  "tags": [
+    "htap"
+  ],
+  "panels": [
+    {
+      "id": 1,
+      "title": "API scrape",
+      "description": "Whether Prometheus can read the metrics endpoint.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Unknown",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Down",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "Up",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "up{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "API scrape",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Checkpoint access",
+      "description": "Can the observer read PostgreSQL sync state?",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Unknown",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Failed",
+                  "color": "red"
+                },
+                "1": {
+                  "text": "OK",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "htap_sync_probe_up{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Checkpoint access",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Verified snapshot",
+      "description": "At least one snapshot passed both verification checks.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Unknown",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "Missing",
+                  "color": "orange"
+                },
+                "1": {
+                  "text": "Recorded",
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "htap_sync_has_snapshot{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Verified snapshot",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "Sync failure",
+      "description": "Check running time for an unfinished attempt.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Unknown",
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "No",
+                  "color": "green"
+                },
+                "1": {
+                  "text": "Failed",
+                  "color": "red"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "htap_sync_failed{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Sync failure",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Oldest pending order",
+      "description": "Age of the first order created after the last verified snapshot began.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "value": 300,
+                "color": "orange"
+              },
+              {
+                "value": 900,
+                "color": "red"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "htap_sync_lag_seconds{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Oldest pending order",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "title": "Snapshot age",
+      "description": "Age from source capture, including time spent copying.",
+      "type": "stat",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              },
+              {
+                "value": 86400,
+                "color": "orange"
+              }
+            ]
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "noValue": "Unknown"
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "textMode": "value",
+        "reduceOptions": {
+          "calcs": [
+            "last"
+          ],
+          "values": false,
+          "fields": ""
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "htap_sync_snapshot_age_seconds{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Snapshot age",
+          "instant": true,
+          "range": false
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "title": "Snapshot freshness",
+      "description": "Zero lag on an idle source can coexist with an old snapshot.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Unknown",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "htap_sync_lag_seconds{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Oldest pending order",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "htap_sync_snapshot_age_seconds{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Snapshot age",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "htap_sync_running_seconds{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Current run",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "title": "PostgreSQL connection pool",
+      "description": "API pool only. The observer uses a separate connection.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 4,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Unknown",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "htap_pg_pool_active{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Active",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "htap_pg_pool_idle{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Idle",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "C",
+          "expr": "htap_pg_pool_open{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Open",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "D",
+          "expr": "htap_pg_pool_max{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Max",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "E",
+          "expr": "htap_pg_pool_waiting{job=\"htap-api\"}",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "Waiting",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "title": "PostgreSQL query latency",
+      "description": "Successful API calls over five minutes, including client wait. Health probes are excluded.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Unknown",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, operation) (rate(htap_query_duration_seconds_bucket{job=\"htap-api\",database=\"postgresql\",outcome=\"success\"}[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "{{operation}} · P50",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(htap_query_duration_seconds_bucket{job=\"htap-api\",database=\"postgresql\",outcome=\"success\"}[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "{{operation}} · P95",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "title": "ClickHouse query latency",
+      "description": "Successful API calls over five minutes, including client wait. Health probes are excluded.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 12,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Unknown",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "histogram_quantile(0.5, sum by (le, operation) (rate(htap_query_duration_seconds_bucket{job=\"htap-api\",database=\"clickhouse\",outcome=\"success\"}[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "{{operation}} · P50",
+          "instant": false,
+          "range": true
+        },
+        {
+          "refId": "B",
+          "expr": "histogram_quantile(0.95, sum by (le, operation) (rate(htap_query_duration_seconds_bucket{job=\"htap-api\",database=\"clickhouse\",outcome=\"success\"}[5m])))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "{{operation}} · P95",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 11,
+      "title": "Query throughput",
+      "description": "Includes failed executions. Shared reports count once.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Unknown",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (database, operation) (rate(htap_query_duration_seconds_count{job=\"htap-api\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "{{database}} · {{operation}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    },
+    {
+      "id": 12,
+      "title": "Query failures",
+      "description": "Client errors or database failures per second.",
+      "type": "timeseries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "htap-prometheus"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 20,
+        "w": 12,
+        "h": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops",
+          "min": 0,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "color": "green",
+                "value": null
+              }
+            ]
+          },
+          "color": {
+            "mode": "palette-classic"
+          },
+          "noValue": "Unknown",
+          "custom": {
+            "drawStyle": "line",
+            "lineWidth": 2,
+            "fillOpacity": 9,
+            "spanNulls": false
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "displayMode": "list",
+          "placement": "bottom",
+          "showLegend": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "sum by (database, operation) (rate(htap_query_duration_seconds_count{job=\"htap-api\",outcome=\"error\"}[5m]))",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "htap-prometheus"
+          },
+          "legendFormat": "{{database}} · {{operation}}",
+          "instant": false,
+          "range": true
+        }
+      ]
+    }
+  ],
+  "time": {
+    "from": "now-1h",
+    "to": "now"
+  }
+}

@@ -1,0 +1,62 @@
+groups:
+  - name: htap
+    rules:
+      - alert: HTAPMetricsDown
+        expr: up{job="htap-api"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Prometheus cannot scrape the HTAP API"
+      - alert: HTAPSyncProbeDown
+        expr: htap_sync_probe_up{job="htap-api"} == 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: "Check PostgreSQL access and the htap_sync_state migration"
+      - alert: HTAPNoSnapshot
+        expr: htap_sync_has_snapshot{job="htap-api"} == 0
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "No snapshot has passed verification"
+      - alert: HTAPSyncFailed
+        expr: htap_sync_failed{job="htap-api"} == 1
+        labels: {severity: critical}
+        annotations:
+          summary: "The last snapshot failed. Check sync logs and ClickHouse data before retrying."
+      - alert: HTAPSyncStuck
+        expr: htap_sync_running_seconds{job="htap-api"} > 900
+        for: 1m
+        labels: {severity: warning}
+        annotations:
+          summary: "Snapshot running for over 15 minutes or interrupted"
+      - alert: HTAPSyncLag
+        expr: htap_sync_lag_seconds{job="htap-api"} > 300
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "New orders have waited more than five minutes for a verified snapshot"
+      - alert: HTAPSnapshotStale
+        expr: htap_sync_snapshot_age_seconds{job="htap-api"} > 86400
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "Last verified snapshot is older than a day"
+      - alert: HTAPPoolPressure
+        expr: |
+          htap_pg_pool_waiting{job="htap-api"} > 0
+          or htap_pg_pool_active{job="htap-api"} / htap_pg_pool_max{job="htap-api"} >= 0.9
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: "PostgreSQL pool is at least 90% busy or has queued clients"
+      - alert: HTAPSlowQueries
+        expr: |
+          histogram_quantile(0.95, sum by (le, instance, database, operation)
+            (rate(htap_query_duration_seconds_bucket{job="htap-api",outcome="success"}[5m]))) > 0.5
+          and sum by (instance, database, operation)
+            (increase(htap_query_duration_seconds_count{job="htap-api",outcome="success"}[5m])) >= 20
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: "P95 above 500 ms for {{ $labels.database }} {{ $labels.operation }}"

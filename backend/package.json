@@ -7,9 +7,10 @@
     "dev": "tsx watch src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "node --import tsx --test tests/analytics.test.ts tests/health.test.ts"
+    "test": "node --import tsx --test tests/analytics.test.ts tests/health.test.ts tests/metrics.test.ts"
   },
   "dependencies": {
+    "@prometheus-io/client": "0.16.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.7",
     "express": "^4.21.2",

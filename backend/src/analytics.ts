@@ -1,3 +1,5 @@
+import { measureQuery, type Report } from "./metrics.js";
+
 // Only for the fixed, public dashboard queries. Never share across user-specific
 // filters or authorization scopes. Store pending work only, never completed rows.
 export function createAnalyticsClient(endpoint: string, database: string,
@@ -22,12 +24,15 @@ export function createAnalyticsClient(endpoint: string, database: string,
     return text ? text.split("\n").filter(Boolean).map(line => JSON.parse(line)) : [];
   }
 
-  return function query<T>(sql: string, timeoutMs = 30_000): Promise<T[]> {
+  return function query<T>(sql: string, timeoutMs = 30_000, report?: Report): Promise<T[]> {
     const statement = sql.trim();
     const key = `${timeoutMs}:${statement}`;
     let result = pending.get(key);
     if (!result) {
-      result = execute(statement, timeoutMs).finally(() => pending.delete(key));
+      const run = () => execute(statement, timeoutMs);
+      // Count one physical query for coalesced calls. Omit readiness probes.
+      result = (report ? measureQuery(report, run) : run())
+        .finally(() => pending.delete(key));
       pending.set(key, result);
     }
     return result as Promise<T[]>;

@@ -131,6 +131,7 @@ The backend exposes:
 
 | Endpoint | Purpose |
 |---|---|
+| `GET /metrics` | Prometheus query, connection pool and sync metrics |
 | `GET /health` | PostgreSQL and ClickHouse readiness |
 | `GET /api/products/:id` | PostgreSQL product lookup |
 | `GET /api/analytics/overview` | Analytical overview |
@@ -154,6 +155,19 @@ as a process restart trigger.
 Each probe query has a two-second timeout. PostgreSQL can also wait up to
 five seconds for a pool connection. Regular analytics requests retain their
 30-second timeout.
+
+## Prometheus and Grafana
+
+The [monitoring guide](docs/monitoring.md) covers setup, alerts and how to
+interpret snapshot lag. The provisioned dashboard tracks P50 and P95 latency,
+query failures, PostgreSQL pool usage and pending orders. Run the API on the
+host and set `GRAFANA_ADMIN_PASSWORD` in your untracked root `.env` before starting.
+
+```powershell
+docker compose -f compose.monitoring.yml up -d
+```
+
+[Grafana dashboard](http://localhost:3000/d/htap-overview) · [Prometheus alerts](http://localhost:9090/alerts)
 
 ## Project structure
 
@@ -238,7 +252,7 @@ npm --prefix frontend run dev
 ### 4. Run synchronization
 
 ```powershell
-npm --prefix cdc install
+npm --prefix cdc ci
 npm --prefix cdc run sync
 ```
 

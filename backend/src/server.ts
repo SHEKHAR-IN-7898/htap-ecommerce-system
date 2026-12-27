@@ -1,7 +1,8 @@
 import { createAnalyticsClient } from "./analytics.js";
 import express from "express";
 import cors from "cors";
-import { pool, query } from "./db.js";
+import { createMetricsHandler, readSnapshot } from "./metrics.js";
+import { pool, query, max, observer } from "./db.js";
 import { createHealthHandler } from "./health.js";
 
 const app = express();
@@ -13,6 +14,8 @@ const clickhouseUrl =
 
 const clickhouseDb =
   process.env.CLICKHOUSE_DB ?? "htap_analytics";
+
+app.get("/metrics", createMetricsHandler(pool, max, () => readSnapshot(observer)));
 
 app.use(cors());
 app.use(express.json());
@@ -95,7 +98,7 @@ app.get("/api/analytics/overview", async (_req, res) => {
         uniqExact(user_id) AS customers,
         uniqExact(product_id) AS products
       FROM fact_orders
-    `);
+    `, 30_000, "overview");
 
     res.json(
       rows[0] ?? {
@@ -130,7 +133,7 @@ app.get("/api/analytics/revenue-by-category", async (_req, res) => {
       GROUP BY category
       ORDER BY revenue DESC
       LIMIT 10
-    `);
+    `, 30_000, "category");
 
     res.json(rows);
   } catch (error) {
@@ -160,7 +163,7 @@ app.get("/api/analytics/daily-sales", async (_req, res) => {
       FROM fact_orders
       GROUP BY day
       ORDER BY day
-    `);
+    `, 30_000, "daily");
 
     res.json(rows);
   } catch (error) {
@@ -190,7 +193,7 @@ app.get("/api/analytics/top-products", async (_req, res) => {
       GROUP BY product_id
       ORDER BY revenue DESC
       LIMIT 10
-    `);
+    `, 30_000, "top_products");
 
     res.json(rows);
   } catch (error) {
