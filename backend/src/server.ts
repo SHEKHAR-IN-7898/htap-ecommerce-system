@@ -1,7 +1,8 @@
 import { createAnalyticsClient } from "./analytics.js";
 import express from "express";
 import cors from "cors";
-import { query } from "./db.js";
+import { pool, query } from "./db.js";
+import { createHealthHandler } from "./health.js";
 
 const app = express();
 
@@ -22,30 +23,11 @@ const ch = createAnalyticsClient(
   process.env.CLICKHOUSE_PASSWORD ?? "",
 );
 
-/**
- * Health check
- */
-app.get("/health", async (_req, res) => {
-  try {
-    const result = await query<{ now: string }>(
-      "SELECT NOW() AS now",
-    );
-
-    res.json({
-      status: "ok",
-      database: "postgresql",
-      analytics: "clickhouse",
-      timestamp: result.rows[0]?.now,
-    });
-  } catch (error) {
-    console.error("PostgreSQL health check failed:", error);
-
-    res.status(503).json({
-      status: "error",
-      database: "unavailable",
-    });
-  }
-});
+const healthQuery = { text: "SELECT NOW() AS now", query_timeout: 2_000 };
+app.get("/health", createHealthHandler(async () => {
+  const result = await pool.query<{ now: Date }>(healthQuery);
+  return result.rows[0].now;
+}, ch));
 
 /**
  * OLTP point query

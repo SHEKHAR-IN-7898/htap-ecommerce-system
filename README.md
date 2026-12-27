@@ -131,12 +131,29 @@ The backend exposes:
 
 | Endpoint | Purpose |
 |---|---|
-| `GET /health` | Backend health check |
+| `GET /health` | PostgreSQL and ClickHouse readiness |
 | `GET /api/products/:id` | PostgreSQL product lookup |
 | `GET /api/analytics/overview` | Analytical overview |
 | `GET /api/analytics/revenue-by-category` | Revenue grouped by category |
 | `GET /api/analytics/daily-sales` | Daily sales trend |
 | `GET /api/analytics/top-products` | Top products by revenue |
+
+### Health check
+
+`GET /health` checks both databases in parallel. HTTP 200 means PostgreSQL
+answered and the configured ClickHouse user could query `fact_orders`.
+The probe samples at most one row and accepts an empty table. It does not
+check snapshot freshness or revenue consistency.
+
+A failed check returns HTTP 503 with `status` set to `error`. The affected
+field (`database` or `analytics`) changes to `unavailable`. For example,
+during a ClickHouse outage, `database` remains `postgresql` and product
+lookups can still work. Use this check for full-service readiness, not
+as a process restart trigger.
+
+Each probe query has a two-second timeout. PostgreSQL can also wait up to
+five seconds for a pool connection. Regular analytics requests retain their
+30-second timeout.
 
 ## Project structure
 
