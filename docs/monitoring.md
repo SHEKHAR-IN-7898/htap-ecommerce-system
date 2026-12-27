@@ -39,6 +39,49 @@ names and never include SQL text, product IDs or customer data.
 Stop only monitoring with `docker compose -f compose.monitoring.yml down`.
 The named volumes retain metrics and Grafana settings.
 
+## Worker heartbeats
+
+For an independent scheduler probe, start the [Docker worker](../cdc/README.md#docker-worker)
+first. Set `GRAFANA_ADMIN_PASSWORD` as above, then enable the overlay in the same
+repository. The overlay joins Prometheus to the worker's metrics network and
+installs a scrape target. The standard monitoring stack has no worker target
+and produces no missing-worker alerts for host-only users.
+
+```powershell
+docker compose --profile worker up -d --build
+docker compose -f compose.monitoring.yml -f compose.worker-monitoring.yml up -d
+```
+
+Check [targets](http://localhost:9090/targets) for `htap-worker`. The
+[dashboard](http://localhost:3000/d/htap-overview) shows worker reachability,
+heartbeat age, last successful check and observed restarts. The API is a separate
+scrape target. The worker checks continue when the host API is down.
+
+| Signal | Meaning |
+|---|---|
+| `up{job="htap-worker"}` | Prometheus can reach the supervisor's internal port 9101. No host port is published. |
+| `htap_worker_heartbeat_timestamp_seconds` | Unix time of the last scheduler heartbeat. It arrives every five seconds even during retries and idle intervals. |
+| `htap_worker_last_success_timestamp_seconds` | Unix time of the last successful attempt, including a no-op. Zero until the first success since startup. |
+| `htap_worker_attempts_total` and `htap_worker_failures_total` | Completed attempts and failures since startup. A busy lock counts only as an attempt. |
+| `htap_worker_start_time_seconds` | Supervisor start time. Prometheus may miss multiple restarts between scrapes. |
+
+The internal `/health` endpoint returns 503 before the first heartbeat and when
+it is at least 15 seconds old. The supervisor continues serving `/metrics` while
+the scheduler is stale. `HTAPWorkerDown` fires when the target is unreachable,
+the metric is missing, or the heartbeat is stale for 15 consecutive seconds.
+`HTAPWorkerRestartLoop` warns after three observed restarts in ten minutes.
+A healthy heartbeat does not guarantee data freshness. Check sync lag and
+failures separately. Stopping a monitored worker intentionally also triggers
+the outage rule.
+
+Stop monitoring before removing the worker network. Neither command removes
+database volumes.
+
+```powershell
+docker compose -f compose.monitoring.yml -f compose.worker-monitoring.yml down
+docker compose --profile worker down
+```
+
 ## What the sync metrics mean
 
 Apply the [sync migrations](../cdc/README.md) before starting an upgraded API.

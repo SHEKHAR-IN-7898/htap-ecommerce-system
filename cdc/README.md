@@ -12,6 +12,44 @@ Run the second command again after source changes. Use
 `npm --prefix cdc run sync -- --full` to force a rebuild. The one-shot command exits
 after one run. Use the optional scheduler below for repeated runs.
 
+## Docker worker
+
+Run from the repository root after checking the [upgrade steps](#upgrade-existing-databases).
+Stop any foreground scheduler first. The worker starts a sync immediately,
+including a baseline copy when no published checkpoint exists.
+
+```powershell
+docker compose --profile worker up -d --build
+docker compose --profile worker ps
+docker compose --profile worker logs --tail 50 -f sync-worker
+```
+
+The profile is optional. A plain `docker compose up -d` on a new installation
+only starts the databases. The worker uses the Compose PostgreSQL and ClickHouse
+services via internal DNS and the same `POSTGRES_*` and `CLICKHOUSE_*` credentials.
+It ignores the host's `DATABASE_URL` and `CLICKHOUSE_URL`. Check that credentials
+match any existing volumes. The container runs compiled JavaScript as a non-root
+user with a read-only filesystem. Compose passes the schedule and optional
+webhook settings below. Loopback addresses in a container refer to that container.
+
+Use one scheduler per source. A second instance competes for the same lock
+and will not increase throughput. The scheduler runs each attempt in a fresh
+child process. The supervisor checks its heartbeat independently of the
+databases. See [heartbeat metrics and alerts](../docs/monitoring.md#worker-heartbeats).
+
+- If the scheduler crashes, the supervisor exits and Docker restarts the
+  container under `unless-stopped`. A failed database call uses normal retry logic.
+- If the scheduler freezes, the supervisor exits after 45 seconds without a
+  heartbeat. An attempt exceeding its timeout receives SIGTERM. If that attempt
+  still does not exit after ten seconds, the scheduler stops sending heartbeats.
+- If the supervisor or Docker itself freezes, an independent Prometheus
+  instance can report an outage. The in-container watchdog cannot recover
+  a frozen host. The Docker health check alone does not restart a container.
+- Stop intentionally with `docker compose --profile worker stop sync-worker`.
+  Compose allows 16 minutes for the current attempt to finish. Increase
+  `stop_grace_period` if you configure a longer attempt timeout. Start again
+  with the original up command. Re-run it to apply configuration changes.
+
 ## Scheduled sync
 
 After verifying the database configuration and upgrade steps, run this in a

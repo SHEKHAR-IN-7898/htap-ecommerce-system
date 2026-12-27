@@ -263,8 +263,24 @@ runs send only affected orders unless a rebuild is needed. Use
 existing databases. The worker needs the PostgreSQL analytics view and an
 Atomic ClickHouse database.
 
-For [automatic synchronization](cdc/README.md#scheduled-sync), run the
-following in a separate terminal after database setup.
+For a [Docker background worker](cdc/README.md#docker-worker), start the
+optional worker profile. It runs the scheduler and launches a fresh process
+for each sync attempt. This starts the databases too if they are stopped.
+
+```powershell
+docker compose --profile worker up -d --build
+docker compose --profile worker ps
+```
+
+To include the worker in [Prometheus and Grafana](docs/monitoring.md#worker-heartbeats),
+set `GRAFANA_ADMIN_PASSWORD` in your root `.env` and run the following command.
+
+```powershell
+docker compose -f compose.monitoring.yml -f compose.worker-monitoring.yml up -d
+```
+
+The API and frontend still run on the host. For a foreground scheduler
+instead, stop the Docker worker and run this in a separate terminal.
 
 ```powershell
 npm --prefix cdc run sync:watch
