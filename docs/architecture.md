@@ -14,11 +14,12 @@ PostgreSQL owns transactional writes and point reads:
 ClickHouse owns analytical reads over a denormalized fact table.
 
 ### Synchronization
-The planned data path is:
-
-PostgreSQL -> CDC/event stream -> ClickHouse
-
-The synchronization implementation is intentionally not claimed as complete yet.
+PostgreSQL records changes in the writing transaction. The on-demand
+[worker](../cdc/README.md) reads one repeatable snapshot and rebuilds
+affected orders in a private ClickHouse table. Readers keep using the
+previous generation until validation succeeds and the tables exchange
+names. The worker then commits the queue acknowledgement and published
+table UUID together in PostgreSQL. A UUID mismatch forces a full rebuild.
 
 ## Performance requirement
 

@@ -51,7 +51,7 @@ const waiting = gauge("pg_pool_waiting", "Requests queued for a PostgreSQL conne
 const readable = gauge("sync_probe_up", "Whether the sync checkpoint could be read.");
 const verified = gauge("sync_has_snapshot", "Whether a verified snapshot exists.");
 const age = gauge("sync_snapshot_age_seconds", "Seconds since the last verified snapshot began.");
-const lag = gauge("sync_lag_seconds", "Age of the oldest order created after the verified snapshot began.");
+const lag = gauge("sync_lag_seconds", "Age of the oldest queued source change.");
 const failed = gauge("sync_failed", "Whether the latest sync attempt failed.");
 const running = gauge("sync_running_seconds", "Elapsed time of a running sync, zero otherwise.");
 
@@ -62,16 +62,14 @@ export type Snapshot = {
   running: number;
 };
 
-// The first pending order uses idx_orders_created_at. No fact-table scan per scrape.
+// Read the oldest queued event using htap_changes_by_time. No fact-table scan per scrape.
 export async function readSnapshot(observer: Pool): Promise<Snapshot> {
   const result = await observer.query<Snapshot>(`
     SELECT state,
       EXTRACT(EPOCH FROM NOW() - verified_snapshot_at)::float8 AS age,
       CASE WHEN verified_snapshot_at IS NOT NULL THEN COALESCE(
         EXTRACT(EPOCH FROM NOW() - (
-          SELECT created_at FROM orders
-          WHERE created_at > verified_snapshot_at AND created_at <= NOW()
-          ORDER BY created_at LIMIT 1
+          SELECT queued_at FROM htap_sync_changes ORDER BY queued_at LIMIT 1
         )), 0
       )::float8 END AS lag,
       CASE WHEN state = 'running'

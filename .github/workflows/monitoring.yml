@@ -63,7 +63,7 @@ jobs:
           (cd cdc && node_modules/.bin/tsc --noEmit)
       - name: Load the small disposable fixture
         run: |
-          for file in database/postgres/00[1235]*.sql; do
+          for file in database/postgres/00[12356]*.sql; do
             psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -f "$file"
           done
           ch() { curl -fsS --user "$CLICKHOUSE_USER:$CLICKHOUSE_PASSWORD" "$@"; }
@@ -120,6 +120,11 @@ jobs:
             curl -fsSG http://127.0.0.1:9090/api/v1/query --data-urlencode "query=$expr" |
               jq -e '.status == "success"' > /dev/null
           done
+      - name: Test atomic publication and concurrent edits
+        working-directory: cdc
+        env:
+          HTAP_TEST_FIXTURE: disposable
+        run: node --import tsx tests/incremental.ts
       - if: failure()
         run: docker compose logs --tail 60
       - if: always()

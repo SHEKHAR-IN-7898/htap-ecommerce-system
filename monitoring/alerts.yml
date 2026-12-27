@@ -35,7 +35,7 @@ groups:
         for: 2m
         labels: {severity: warning}
         annotations:
-          summary: "New orders have waited more than five minutes for a verified snapshot"
+          summary: "Source changes have waited more than five minutes for a verified snapshot"
       - alert: HTAPSnapshotStale
         expr: htap_sync_snapshot_age_seconds{job="htap-api"} > 86400
         for: 5m

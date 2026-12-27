@@ -3,12 +3,13 @@ name: HTAP performance check
 on:
   workflow_dispatch:
   push:
-    branches: [main]
+    branches: [main, "sync/**"]
     paths:
       - .github/workflows/htap-benchmark.yml
       - benchmark/**
       - backend/**
       - database/**
+      - cdc/**
 
 permissions:
   contents: read
@@ -70,12 +71,9 @@ jobs:
               ch --data-binary "$statement" "$CLICKHOUSE_URL/"
             done < "$file"
           done
-          psql "$DATABASE_URL" -X -v ON_ERROR_STOP=1 -c "
-            COPY (SELECT order_id, user_id, product_id, quantity, unit_price,
-              total_amount, status, category,
-              to_char(order_created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS')
-              FROM order_analytics_source) TO STDOUT WITH CSV" |
-            ch --data-binary @- "$CLICKHOUSE_URL/?query=INSERT%20INTO%20htap_analytics.fact_orders%20FORMAT%20CSV"
+          npm --prefix cdc ci
+          npm --prefix cdc run sync
+          npm --prefix cdc run sync | grep 'mode=noop transferred=0'
           pg_totals=$(psql "$DATABASE_URL" -XAt -F $'\t' -c "SELECT count(*), count(distinct product_id), round(sum(total_amount)*100)::bigint FROM order_analytics_source")
           ch_totals=$(ch --data-binary 'SELECT count(), uniqExact(product_id), toInt64(sum(total_amount)*100) FROM htap_analytics.fact_orders' "$CLICKHOUSE_URL/")
           echo "PostgreSQL: $pg_totals"

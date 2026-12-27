@@ -41,33 +41,27 @@ The named volumes retain metrics and Grafana settings.
 
 ## What the sync metrics mean
 
-New database volumes install [005_sync_state.sql](../database/postgres/005_sync_state.sql).
-For existing databases apply that file once with a schema owner, or let the
-next sync create the table if its account can create tables. The sync account
-needs SELECT, INSERT and UPDATE on the checkpoint. The API needs SELECT on
-the checkpoint and orders. One checkpoint tracks one target per source database.
-
-To establish a baseline, use `npm --prefix cdc ci` and run `npm --prefix cdc run sync`
-**only when it is safe to replace the ClickHouse fact table**. The existing
-sync truncates the destination before copying. A failed copy can leave the table
-empty or incomplete. A previous checkpoint does not guarantee current contents.
-The monitoring stack never starts a sync or schedules new ones.
+Apply the [sync migrations](../cdc/README.md) before starting an upgraded API.
+The API needs SELECT on both `htap_sync_state` and `htap_sync_changes`.
+A missing queue makes the probe unavailable. Run `npm --prefix cdc run sync`
+to publish the baseline. The monitoring stack never schedules syncs.
 
 | Metric | Interpretation |
 |---|---|
 | `htap_sync_probe_up` | 0 when the checkpoint cannot be read. Other sync values then become unknown. |
 | `htap_sync_has_snapshot` | 1 after a copy passes row-count and revenue checks. Until then, lag and age are unknown. |
-| `htap_sync_lag_seconds` | Age of the oldest order created after the last verified snapshot started. Zero when no newer orders exist. |
+| `htap_sync_lag_seconds` | Age of the oldest visible queued change. Zero when the queue is empty, unknown until the first verified sync. |
 | `htap_sync_snapshot_age_seconds` | Time since the source capture began, even if no orders arrived. |
 | `htap_sync_failed` | 1 when the most recent attempt failed and could persist its status. |
 | `htap_sync_running_seconds` | Elapsed time for an active or interrupted sync. Zero otherwise. |
 
-PostgreSQL supplies the clock. An indexed lookup uses `orders.created_at`.
-This estimates pending inserts. It cannot detect backdated inserts, delayed
-commits with earlier timestamps, updates, deletes or changes made directly
-in ClickHouse. It does not measure WAL replication delay. A session advisory
-lock rejects overlapping sync runs. On a crash, a running marker can persist
-until the next attempt. Check that the worker has exited before restarting.
+PostgreSQL timestamps each change inside the writing transaction. The queue
+includes edits, backdated inserts, item deletions and category changes. This
+metric includes time spent in the writing transaction once it commits. It
+cannot detect changes made directly in ClickHouse or writes that bypass
+PostgreSQL triggers. A no-op run leaves snapshot age unchanged. Adjust the
+staleness alert for periods without source writes. An interrupted process can
+leave a running marker. Check the worker before retrying.
 
 ## Queries and connections
 

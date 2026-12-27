@@ -17,7 +17,7 @@ tests:
         exp_alerts:
           - exp_labels: {job: htap-api, instance: test, severity: warning}
             exp_annotations:
-              summary: "New orders have waited more than five minutes for a verified snapshot"
+              summary: "Source changes have waited more than five minutes for a verified snapshot"
       - eval_time: 4m
         alertname: HTAPSyncLag
         exp_alerts: []

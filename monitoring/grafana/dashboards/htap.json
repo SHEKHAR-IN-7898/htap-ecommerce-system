@@ -316,8 +316,8 @@
     },
     {
       "id": 5,
-      "title": "Oldest pending order",
-      "description": "Age of the first order created after the last verified snapshot began.",
+      "title": "Oldest pending change",
+      "description": "Age of the oldest committed change still in the PostgreSQL queue.",
       "type": "stat",
       "datasource": {
         "type": "prometheus",
@@ -377,7 +377,7 @@
             "type": "prometheus",
             "uid": "htap-prometheus"
           },
-          "legendFormat": "Oldest pending order",
+          "legendFormat": "Oldest pending change",
           "instant": true,
           "range": false
         }
@@ -508,7 +508,7 @@
             "type": "prometheus",
             "uid": "htap-prometheus"
           },
-          "legendFormat": "Oldest pending order",
+          "legendFormat": "Oldest pending change",
           "instant": false,
           "range": true
         },

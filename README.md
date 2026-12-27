@@ -2,7 +2,7 @@
 
 A full-stack Hybrid Transactional/Analytical Processing (HTAP) system for serving transactional (OLTP) and analytical (OLAP) workloads from the same e-commerce dataset.
 
-The implementation uses PostgreSQL for transactional operations and ClickHouse for analytical workloads, with a snapshot synchronization pipeline between the two systems.
+The implementation uses PostgreSQL for transactional operations and ClickHouse for analytical workloads, with incremental synchronization and atomic snapshot publication.
 
 ## Architecture
 
@@ -17,7 +17,7 @@ The implementation uses PostgreSQL for transactional operations and ClickHouse f
                   OLTP                 OLAP
                     \                ^
                      \              /
-                      \-- Snapshot Sync
+                      \-- Incremental Sync
 ```
 
 ### Components
@@ -26,11 +26,11 @@ The implementation uses PostgreSQL for transactional operations and ClickHouse f
 - **Backend:** Node.js + Express + TypeScript
 - **OLTP database:** PostgreSQL
 - **OLAP database:** ClickHouse
-- **Synchronization:** PostgreSQL-to-ClickHouse snapshot synchronization
+- **Synchronization:** PostgreSQL change triggers and atomic ClickHouse table exchange
 - **Orchestration:** Docker Compose
 - **Benchmarking:** TypeScript/Node.js workload runners
 
-> The current synchronization implementation is a reproducible snapshot synchronization pipeline. It is not being described as production WAL/logical-replication CDC.
+> The [sync worker](cdc/README.md) runs on demand. Each run publishes one consistent snapshot and leaves concurrent changes queued for the next run.
 
 ## Project objectives
 
@@ -111,7 +111,7 @@ These isolated measurements are separate from the original concurrent benchmark.
 
 ## Synchronization validation
 
-The latest PostgreSQL-to-ClickHouse snapshot synchronization validated:
+The latest PostgreSQL change triggers and atomic ClickHouse table exchange validated:
 
 | Check | PostgreSQL | ClickHouse |
 |---|---:|---:|
@@ -160,7 +160,7 @@ five seconds for a pool connection. Regular analytics requests retain their
 
 The [monitoring guide](docs/monitoring.md) covers setup, alerts and how to
 interpret snapshot lag. The provisioned dashboard tracks P50 and P95 latency,
-query failures, PostgreSQL pool usage and pending orders. Run the API on the
+query failures, PostgreSQL pool usage and pending changes. Run the API on the
 host and set `GRAFANA_ADMIN_PASSWORD` in your untracked root `.env` before starting.
 
 ```powershell
@@ -208,7 +208,7 @@ Use Node.js 24 for the benchmark and API. For a fresh benchmark, use empty, disp
 
 ### 1. Start databases
 
-The scale seed resets the orders and order items tables. The sync command replaces the ClickHouse fact table. Keep credentials in an untracked root `.env` file.
+The scale seed resets the orders and order items tables. Sync builds a separate table and exchanges it with the live table after validation. Keep credentials in an untracked root `.env` file.
 
 Copy the example only if you don't already have a local configuration.
 
@@ -256,6 +256,13 @@ npm --prefix cdc ci
 npm --prefix cdc run sync
 ```
 
+The first run installs change tracking and copies the baseline. Subsequent
+runs send only affected orders unless a rebuild is needed. Use
+`npm --prefix cdc run sync -- --full` for a manual rebuild. See the
+[upgrade steps, permissions and recovery guide](cdc/README.md) before using
+existing databases. The worker needs the PostgreSQL analytics view and an
+Atomic ClickHouse database.
+
 ### 5. Run benchmarks
 
 Install the benchmark package separately. The unit tests and build run without a database.
@@ -290,9 +297,9 @@ The runner prints one JSON line for the configuration and query plan, then one p
 
 PostgreSQL is used for transactional consistency, point lookups and application-facing OLTP operations. ClickHouse is used for aggregation-heavy analytical workloads over the same business data.
 
-### Why snapshot synchronization?
+### How are changes published?
 
-The current project prioritizes a simple, reproducible architecture that can be benchmarked locally. A production implementation could replace or extend the snapshot process with PostgreSQL logical replication/WAL-based CDC and an event transport layer.
+The worker rebuilds affected orders in a private table, reuses untouched monthly partitions and checks row counts and revenue in cents before publication. A single table exchange keeps partial copies out of dashboard queries.
 
 ### Performance interpretation
 
@@ -300,7 +307,7 @@ The measured data shows that isolated and concurrent workloads behave differentl
 
 ## Limitations
 
-- The current synchronization mechanism is snapshot-based rather than production-grade streaming CDC.
+- Sync runs in batches. A refresh still scans data for verification, and a heavily edited month can require a large local rewrite.
 - The recorded environments are local Docker and a disposable CI runner. Neither establishes production capacity.
 - Concurrent OLTP latency increases substantially compared with isolated point-query measurements.
 - No claim of guaranteed sub-second latency is made for the concurrent workload.
@@ -310,7 +317,7 @@ The measured data shows that isolated and concurrent workloads behave differentl
 
 - PostgreSQL logical replication/WAL-based CDC.
 - Durable event transport for streaming synchronization.
-- Incremental synchronization instead of full snapshots.
+- Automate the sync cadence and measure change backlog under sustained writes.
 - Dedicated benchmark environments and repeated statistical runs.
 - Connection-pool and query-plan tuning.
 - Read replicas or additional OLAP capacity for higher concurrency.

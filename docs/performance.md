@@ -48,7 +48,7 @@ $env:OLAP_REQUESTS = "20"
 node benchmark/dist/concurrent.js --compare > mixed.jsonl
 ```
 
-The [GitHub workflow](../.github/workflows/htap-benchmark.yml) also runs on demand from Actions. It creates disposable PostgreSQL and ClickHouse services, copies the order analytics view using CSV, and compares row counts, distinct products and revenue in cents before timing. Its snapshot load bypasses the application sync script, so it measures reads only. Download both JSONL files from the workflow artifact.
+The [GitHub workflow](../.github/workflows/htap-benchmark.yml) also runs on demand from Actions. It creates disposable PostgreSQL and ClickHouse services, publishes a snapshot with the sync worker and checks that an immediate retry transfers zero rows, and compares row counts, distinct products and revenue in cents before timing. The timed workload begins after sync and measures reads only. The historical result above used a direct CSV load. Download both JSONL files from the workflow artifact.
 
 ### Three modes
 
